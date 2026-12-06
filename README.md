@@ -1,6 +1,6 @@
 # Campus Hub DSA Project
 
-Exact copy of https://srmcampusmap.netlify.app, with the code split into one file per algorithm.
+live at https://srmcampusmap.netlify.app.
 
 ## Run it
 1. Extract the whole zip first (do not open files from inside the zip).
