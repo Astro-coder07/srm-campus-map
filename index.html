@@ -1,0 +1,856 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Campus Route Planner</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap">
+<style>
+/* Campus Hub - all styling (dark theme, mint accent). */
+body{margin:0}
+/* Theme: EV Hub dashboard style. Near-black surfaces, one mint accent, glowing route line on a dark map.
+   Layout: sidebar (algorithms) | main = description banner, result tiles, then map + live data-structure state. */
+:root{
+  --bg:#0a0c0b; --side:#0e1110; --surface:#141816; --surface2:#1c221f; --line:#262d2a; --edge:#323b37;
+  --ink:#eef3f0; --muted:#8a9792; --accent:#46dca0; --accent-ink:#04271a; --visit:#12382b;
+  --warn:#f2b441; --on-warn:#1a1100; --bad:#ff7b6e; --good:#46dca0;
+  --mapbg:#0c0f0e; --nodeline:#7d8c85; --grid:rgba(255,255,255,.04);
+  --hero:#46dca0; --hero-ink:#04271a; --glow:drop-shadow(0 0 5px rgba(70,220,160,.75));
+  --display:'DM Sans','Segoe UI',system-ui,sans-serif;
+  --body:'DM Sans','Segoe UI',system-ui,sans-serif;
+  --mono:'DM Mono',ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5}
+button,select,input{font:inherit;color:inherit}
+button:focus-visible,select:focus-visible,input:focus-visible,.n:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ---------- Shell ---------- */
+.app{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:26px;padding:22px 14px calc(18px + env(safe-area-inset-bottom,0px));background:var(--side);border-right:1px solid var(--line);overflow-y:auto}
+.brand{display:flex;align-items:center;gap:10px;padding-inline:8px;font-size:1.15rem;letter-spacing:.02em;white-space:nowrap}
+.brand svg{width:30px;height:30px;flex:none;stroke:var(--accent);filter:var(--glow)}
+.brand b{font-weight:700}.brand span{font-weight:400;color:var(--muted)}
+.modes{display:flex;flex-direction:column;gap:4px}
+.modes button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:transparent;color:var(--muted);padding:11px 12px;border-radius:10px;font-weight:500;font-size:.93rem;cursor:pointer;line-height:1.25}
+.modes button svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.modes button:hover{background:var(--surface2);color:var(--ink)}
+.modes button[aria-selected="true"]{background:var(--visit);color:var(--accent);font-weight:600}
+.modes-title{padding:0 12px;margin:0 0 -16px;font-size:.8rem;font-weight:500;color:var(--muted)}
+.sidefoot{margin-top:auto;display:flex;flex-direction:column;gap:12px}
+.info{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:.84rem;color:var(--muted)}
+.info b{display:block;color:var(--ink);font-weight:600;font-size:.9rem;margin-bottom:2px}
+.main{padding:clamp(12px,1.8vw,24px);max-width:none;width:100%;min-width:0;display:flex;flex-direction:column;gap:12px}
+header.top h1{font-family:var(--display);font-weight:700;font-size:clamp(1.4rem,3vw,1.9rem);margin:0;letter-spacing:-.015em;line-height:1.15}
+header.top p{margin:4px 0 0;color:var(--muted);font-size:.92rem}
+
+/* ---------- Controls ---------- */
+.btn{border:1px solid var(--line);background:var(--surface2);border-radius:10px;padding:8px 14px;cursor:pointer;font-weight:600;font-size:.88rem}
+.btn:hover:not(:disabled){border-color:var(--accent)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.pri:hover:not(:disabled){filter:brightness(1.08)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.gps-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.gps-row .btn[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.gps-status{min-height:1.4em;flex:1 1 220px}
+.gps-status:empty{display:none}
+#hint,.msg{display:none}
+.gps-details{margin-top:8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.gps-details-title{font-weight:600;font-size:.9rem;margin-bottom:8px}
+.gps-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px 16px}
+.gps-stats>div{display:flex;flex-direction:column;gap:2px}
+.gps-stats strong{font-weight:600;font-size:.92rem}
+.gps-pin circle:first-child{fill:rgba(59,130,246,.14);stroke:#3b82f6;stroke-width:2;stroke-dasharray:4 3;pointer-events:none}.gps-pin .gps-core{fill:#3b82f6;stroke:#eff6ff;stroke-width:3;pointer-events:none}.gps-pin text{pointer-events:none}
+.about{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;background:var(--hero);color:var(--hero-ink);border-radius:16px;padding:16px 20px;font-size:.95rem;font-weight:500}
+.about>span:first-child{flex:1 1 340px;max-width:72ch}
+.about b{font-weight:700;color:inherit}
+.cx,.about .cx{font:500 .8rem var(--mono);background:var(--hero-ink);color:var(--hero);padding:4px 11px;border-radius:999px}
+
+/* ---------- Result tiles ---------- */
+#result .kvs{margin:0}
+.lead{margin:0 0 12px;font-size:1.15rem;font-weight:600;line-height:1.35;max-width:60ch}
+.kvs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.kv{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:0}
+.kv .v{font:700 1.7rem/1.2 var(--body);font-variant-numeric:tabular-nums;margin-top:4px;overflow-wrap:anywhere}
+.kvs .kv:first-child{border-color:var(--accent)}
+.kvs .kv:first-child .v{color:var(--accent)}
+.route{font-size:.95rem;margin:12px 0 0;overflow-wrap:anywhere;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+#result .note{margin:10px 0 0}
+
+/* ---------- Cards ---------- */
+.layout{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:stretch}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;min-width:0}
+.stack{display:flex;flex-direction:column;gap:16px;min-width:0}
+.lbl{font-size:.78rem;color:var(--muted);font-weight:500}
+.card>.lbl{font-size:.9rem;color:var(--ink);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0;position:relative;flex:1 1 170px}
+.field input,.field select{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-width:0;width:100%}
+.field input:focus,.field select:focus{border-color:var(--accent)}
+.field input:disabled{opacity:.45;cursor:not-allowed}
+.sug{position:absolute;top:100%;left:0;right:0;z-index:4;margin:4px 0 0;padding:4px;list-style:none;background:var(--surface2);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 28px rgba(0,0,0,.4)}
+.sug li{padding:7px 10px;border-radius:8px;cursor:pointer;font-size:.9rem}
+.sug li:hover,.sug li.on{background:var(--visit);color:var(--accent)}
+.sug li b{color:var(--accent)}
+.player{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 8px}
+.stepno{font:500 .8rem var(--mono);color:var(--muted);margin-left:auto}
+.player>.lbl{flex:1 0 100%;margin-bottom:-2px}
+.msg{min-height:3.2em;margin:6px 0 10px;font-size:.95rem}
+
+/* ---------- Map ---------- */
+.mapwrap{overflow:auto;border:1px solid var(--line);border-radius:12px;background-color:var(--mapbg);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:36px 36px;height:clamp(500px,calc(100vh - 330px),850px);min-height:60vh}
+svg.map{display:block;width:100%;min-width:0;height:100%;min-height:500px}
+.e{fill:none;stroke:var(--edge);stroke-width:3;stroke-linecap:round}
+.e.look{stroke:var(--warn);stroke-width:4.5}
+.e.path{stroke:var(--accent);stroke-width:6;filter:var(--glow)}
+.e.tree{stroke:var(--accent);stroke-width:5;filter:var(--glow)}
+.e.rej{stroke:var(--bad);stroke-width:4.5;stroke-dasharray:6 5}
+.w{font:500 14px var(--mono);fill:var(--muted);text-anchor:middle;paint-order:stroke;stroke:var(--mapbg);stroke-width:5px;stroke-linejoin:round}
+.n{cursor:pointer}
+.n circle{fill:var(--mapbg);stroke:var(--nodeline);stroke-width:2}
+.n .id{font:500 14px var(--mono);fill:var(--ink);text-anchor:middle}
+.n .nm{font:600 15px var(--body);fill:var(--ink);text-anchor:middle;paint-order:stroke;stroke:var(--mapbg);stroke-width:5px;stroke-linejoin:round}
+.n:hover circle{stroke:var(--accent)}
+.n.visited circle{fill:var(--visit);stroke:var(--accent)}
+.n.front circle{stroke:var(--warn);stroke-width:3}
+.n.path circle{fill:var(--visit);stroke:var(--accent);stroke-width:3}
+.n.current circle{fill:var(--warn);stroke:var(--warn)}.n.current .id{fill:var(--on-warn)}
+.n.start circle,.n.end circle{fill:var(--accent);stroke:var(--accent);filter:var(--glow)}.n.start .id,.n.end .id{fill:var(--accent-ink);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;font-size:.8rem;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:18px;height:0;border-top:4px solid var(--edge)}.sw.a{border-color:var(--accent)}.sw.w2{border-color:var(--warn)}.sw.r{border-color:var(--bad);border-top-style:dashed}
+.dot{width:12px;height:12px;border-radius:50%;border:2px solid var(--nodeline);background:var(--mapbg)}.dot.v{background:var(--visit);border-color:var(--accent)}.dot.c{background:var(--warn);border-color:var(--warn)}.dot.f{border-color:var(--warn)}
+
+/* ---------- Data structures, tables ---------- */
+.ds{margin-bottom:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{font:500 .76rem var(--mono);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:3px 9px}
+.chip.hi{background:var(--visit);border-color:var(--accent);color:var(--accent)}
+.chip.empty{color:var(--muted);border-style:dashed}
+.note{color:var(--muted);font-size:.82rem;margin:6px 0 0}
+.tablewrap{overflow:auto;max-height:260px;border:1px solid var(--line);border-radius:12px;margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:.84rem}
+th,td{padding:6px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font:600 .78rem var(--body);color:var(--muted);background:var(--surface2);position:sticky;top:0}
+td.num{font-family:var(--mono)}
+#roads td:nth-child(1),#roads td:nth-child(2){white-space:normal;min-width:6.5em}
+tr:last-child td{border-bottom:0}
+.err{color:var(--bad);font-weight:500;margin:6px 0 0;font-size:.88rem}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--accent);color:var(--accent-ink);padding:9px 18px;border-radius:999px;font-size:.88rem;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;max-width:90vw}
+.toast.show{opacity:1}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+
+
+/* Settings view keeps road editing separate from the route-planning screen. */
+.stack>.card:nth-child(2){display:none}
+#settingsBtn{width:100%;text-align:left;padding:11px 12px;background:transparent;border-color:var(--line)}
+.app.settings-view .about,.app.settings-view #result,.app.settings-view .layout>.card:first-child,.app.settings-view .stack>.card:first-child{display:none}
+.app.settings-view .layout{display:block}
+.app.settings-view .stack{display:block;max-width:900px}
+.app.settings-view .stack>.card{display:block}
+.app.settings-view .main header.top p{display:none}
+
+/* ---------- Small screens: sidebar becomes a top bar ---------- */
+@media (max-width:980px){.layout{grid-template-columns:minmax(0,1fr)}.mapwrap{height:clamp(440px,65vh,720px)}}
+@media (max-width:860px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top,0px)) 14px 10px;border-right:0;border-bottom:1px solid var(--line);overflow:visible}
+  .modes-title{display:none}
+  .brand{order:1;flex:1}
+  .sidefoot{order:2;margin:0}.info{display:none}
+  .modes{order:3;flex-direction:row;width:100%;overflow-x:auto;padding-bottom:2px}
+  .modes button{width:auto;padding:9px 13px;white-space:nowrap}
+  .mapwrap{height:60vh;min-height:420px}
+  svg.map{min-height:420px}
+}
+
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="side">
+  <div class="brand">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"></path><circle cx="12" cy="11" r="2.2"></circle></svg>
+    <div><b>CAMPUS</b> <span>HUB</span></div>
+  </div>
+  <div class="modes-title">Algorithms</div>
+  <nav class="modes" id="modes" role="tablist" aria-label="Choose a task">
+    <button role="tab" data-m="dij" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2"></circle><circle cx="18" cy="6" r="2"></circle><path d="M8 18h5a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h5"></path></svg>Shortest walk</button>
+    <button role="tab" data-m="bfs" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="4.5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19.5" cy="12" r="2"></circle><path d="M6.5 12h3.5M14 12h3.5"></path></svg>Fewest stops</button>
+    <button role="tab" data-m="dfs" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.5" r="1.8"></circle><circle cx="6" cy="18" r="1.8"></circle><circle cx="18" cy="18" r="1.8"></circle><path d="M12 6.5v4M12 10.5L6.8 16.4M12 10.5l5.2 5.9"></path></svg>Explore campus</button>
+    <button role="tab" data-m="prim" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6z"></path></svg>Cheapest cables: Prim</button>
+    <button role="tab" data-m="kru" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="6" r="2"></circle><circle cx="19" cy="8" r="2"></circle><circle cx="12" cy="19" r="2"></circle><path d="M7 6.3l10 1.4M6.2 7.8l4.8 9.4M18 9.8l-5 7.4"></path></svg>Cheapest cables: Kruskal</button>
+  </nav>
+  <div class="sidefoot">
+    <button class="btn" id="settingsBtn" type="button" aria-pressed="false">Settings</button>
+  </div>
+</aside>
+
+<main class="main">
+<header class="top">
+  <h1>Campus Route Planner</h1>
+  <p>Find your way around SRM IST, Delhi-NCR.</p>
+</header>
+
+<div class="about" id="about"></div>
+<div id="result"></div>
+
+<div class="layout">
+  <div class="card">
+    <div class="row">
+      <div class="field"><label class="lbl" for="fromIn">Starting from (search, map or GPS)</label><input id="fromIn" placeholder="Search or set with GPS" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="fromSug"><ul class="sug" id="fromSug" hidden=""></ul></div>
+      <div class="field"><label class="lbl" for="toIn">Destination (search or map)</label><input id="toIn" placeholder="Search or click a map node" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="toSug"><ul class="sug" id="toSug" hidden=""></ul></div>
+      <button class="btn pri" id="goBtn" type="button">Find route</button>
+    </div>
+    <div class="gps-row"><button class="btn" id="gpsBtn" type="button" aria-pressed="false" aria-describedby="gpsStatus">◎ Use GPS location</button><button class="btn" id="manualBtn" type="button" aria-pressed="false">Choose starting point manually</button><span class="note gps-status" id="gpsStatus" role="status" aria-live="polite">Choose GPS or manual mode to set your starting point.</span></div>
+    <section class="gps-details" aria-labelledby="gpsDetailsTitle">
+      <div class="gps-details-title" id="gpsDetailsTitle">GPS details</div>
+      <div class="gps-stats"><div><span class="lbl">Nearest node</span><strong id="gpsNearest">—</strong></div><div><span class="lbl">Distance from nearest node</span><strong id="gpsDistance">—</strong></div><div><span class="lbl">GPS error (reported accuracy)</span><strong id="gpsError">—</strong></div></div>
+    </section>
+    <p class="note" id="hint">Use GPS or choose a starting node manually, then search or tap a destination node on the map.</p>
+    <div class="player">
+      <span class="lbl">Watch it step by step</span>
+      <button class="btn" id="bReset" type="button">Start over</button>
+      <button class="btn" id="bBack" type="button">Back</button>
+      <button class="btn" id="bNext" type="button">Next step</button>
+      <button class="btn" id="bPlay" type="button">Play</button>
+      <button class="btn" id="bEnd" type="button">Skip to end</button>
+      <span class="stepno" id="stepNo"></span>
+    </div>
+    <div class="msg" id="msg" aria-live="polite"></div>
+    <div class="mapwrap"><svg class="map" id="map" viewBox="0 0 920 680" role="img" aria-label="Campus map graph"></svg></div>
+    <div class="legend">
+      <span><i class="dot c"></i>looking at now</span><span><i class="dot f"></i>coming up next</span><span><i class="dot v"></i>already checked</span>
+      <span><i class="sw w2"></i>road being checked</span><span><i class="sw a"></i>chosen road</span><span><i class="sw r"></i>skipped (would make a loop)</span>
+    </div>
+    <p class="note" id="nameNote"></p>
+  </div>
+
+  <div class="stack">
+    <div class="card"><div class="lbl">Behind the scenes</div><p class="note" id="tech"></p><div id="dsView" style="margin-top:10px"></div></div>
+    <div class="card">
+      <div class="lbl">Campus roads</div>
+      <p class="note">Add, change or remove a road and the answers update straight away.</p>
+      <div class="tablewrap"><table id="roads"></table></div>
+      <div class="row" style="margin-top:12px">
+        <div class="field" style="flex-basis:120px"><label class="lbl" for="ra">Road from</label><select id="ra"></select></div>
+        <div class="field" style="flex-basis:120px"><label class="lbl" for="rb">to</label><select id="rb"></select></div>
+        <div class="field" style="flex-basis:80px"><label class="lbl" for="rw">Metres</label><input id="rw" type="number" min="1" max="5000" value="120"></div>
+        <button class="btn" id="rAdd" type="button">Add road</button>
+        <button class="btn" id="rReset" type="button">Restore roads</button>
+      </div>
+      <div class="err" id="rErr" role="alert"></div>
+    </div>
+
+  </div>
+</div>
+</main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<!-- Scripts load in this order. See CODE_GUIDE.md for what each file holds. -->
+<script>
+/* ===== js/utils.js ===== */
+/*
+UTILS - tiny helpers
+  $(sel) = querySelector, esc(s) = escape text for innerHTML, toast(m) = small message at the bottom.
+*/
+"use strict";
+
+var $=function(s){return document.querySelector(s)};
+var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+var toastT;function toast(m){var t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(function(){t.classList.remove('show')},2200);}
+
+</script>
+<script>
+/* ===== js/data.js ===== */
+/*
+DATA - the campus graph
+  The campus is an UNDIRECTED WEIGHTED GRAPH:
+    vertices = 13 places (NAMES, XY positions on the map)
+    edges    = roads, weight = length in metres (E0 / E)
+    CAMPUS_CENTER = real GPS point (latitude/longitude) tied to Main Gate on the map, used by live GPS.
+  Stored as an ADJACENCY LIST (adj[u] = [{to, w}, ...]) + hash map wmap for edge weights
+  + hash map nameMap (name -> id). build() rebuilds them when roads are added/removed.
+*/
+"use strict";
+
+/* ---------- Data ---------- */
+/* PLACE NAMES: type a name between the quotes on each line. Leave '' to show "Place N" for now.
+   The numbers match reference_map_numbered.png in this folder. */
+var NAMES=[
+ 'Main building',            // 0  south-west corner, just below SRM Central Library
+ 'Main Gate',                // 1  north-west corner, near the red pin on Meerut Road
+ 'Stationery',               // 2  road junction north-east of SRM Central Library
+ 'Basketball Court',         // 3  north, on the path above the big grass field
+ 'Major Dhyan Chand Ground', // 4  far north corner
+ 'SRM Playground',           // 5  north-east, towards Temple, Akash Vihar
+ 'D Block',                  // 6  east corner
+ 'I Block',                  // 7  south-east corner
+ 'H Block',                  // 8  far south corner
+ 'G Block/Mess',            // 9  south-east, east end of the short spur
+ 'Hostel Main Gate',         // 10 south-east, beside the short spur between 8 and 9
+ 'Canteen',                  // 11 south-centre, north of XPLORE ESDC
+ 'Academic Block'            // 12 south-west, between 11 and 0
+];
+/* Positions on the map (x, y), taken from the points measured on Google Maps.
+   Place 10 is moved about 30 units up and to the left of where it was measured, because places 8, 10 and 9 lie on one straight line there and the roads would draw on top of each other. */
+var XY=[[181,444],[60,148],[315,319],[432,210],[610,50],[748,198],[860,388],[851,476],[682,610],[795,459],[690,551],[475,415],[311,455]];
+var P=XY.map(function(c,i){var raw=String(NAMES[i]||'').trim();return {raw:raw,named:raw!=='',name:raw||('Place '+i),x:c[0],y:c[1]};});
+/* Google Maps campus pin: 28.7974853, 77.5373408; anchored at Main Gate on the schematic. */
+var CAMPUS_CENTER={lat:28.7974853,lon:77.5373408,x:60,y:148},gpsPoint=null;
+/* Roads, with lengths in metres, as [place, place, metres].
+   The first 13 are the loop measured on Google Maps, closing back to place 0 (1290 m in total, which is the 1.29 km Google showed).
+   The last 16 are cross roads: every place is joined to each of its neighbours, so there are many ways to get from one place to another.
+   Each is a straight line measured with the same scale and none crosses another road. To remove or add a road, edit this list or use the Roads box on the page. */
+var E0=[[0,1,155],[1,2,149],[2,3,78],[3,4,116],[4,5,98],[5,6,107],[6,7,43],[7,8,104],[8,9,91],[9,10,66],[10,11,138],[11,12,82],[12,0,63],
+ [0,2,89],[0,8,256],[2,11,90],[2,12,66],[3,5,153],[3,11,101],[5,9,129],[5,11,169],[6,9,47],[7,9,29],[8,10,25],[8,11,138],[8,12,195],[9,11,157]];var E=[],adj=[],wmap=new Map();
+function resetRoads(){E=E0.map(function(e){return {a:e[0],b:e[1],w:e[2]}});}
+var key=function(a,b){return a<b?a+'-'+b:b+'-'+a};
+function build(){
+  adj=P.map(function(){return []});wmap=new Map();
+  E.forEach(function(e){adj[e.a].push({to:e.b,w:e.w});adj[e.b].push({to:e.a,w:e.w});wmap.set(key(e.a,e.b),e.w);});
+  adj.forEach(function(l){l.sort(function(x,y){return x.to-y.to})});
+}
+var nameMap=new Map();P.forEach(function(p,i){nameMap.set(p.name.toLowerCase(),i)});   /* hash map: name -> id */
+
+</script>
+<script>
+/* ===== js/structures/minheap.js ===== */
+/*
+DATA STRUCTURE 1: MIN-HEAP (priority queue), hand written
+  Array of [key, value]; parent of i is (i-1)>>1, children are 2i+1 and 2i+2.
+  push: add at the end and bubble UP -> O(log n).  pop: take the root, move last item to root, bubble DOWN -> O(log n).
+  Used by Dijkstra (key = distance) and Prim (key = road length).
+*/
+"use strict";
+
+function MinHeap(){this.a=[];}
+MinHeap.prototype.push=function(k,v){var a=this.a;a.push([k,v]);var i=a.length-1;while(i>0){var p=(i-1)>>1;if(a[p][0]<=a[i][0])break;var t=a[p];a[p]=a[i];a[i]=t;i=p;}};
+MinHeap.prototype.pop=function(){var a=this.a,top=a[0],last=a.pop();if(a.length){a[0]=last;var i=0;for(;;){var l=2*i+1,r=l+1,m=i;if(l<a.length&&a[l][0]<a[m][0])m=l;if(r<a.length&&a[r][0]<a[m][0])m=r;if(m===i)break;var t=a[m];a[m]=a[i];a[i]=t;i=m;}}return top;};
+Object.defineProperty(MinHeap.prototype,'size',{get:function(){return this.a.length}});
+MinHeap.prototype.items=function(){return this.a.slice()};
+
+</script>
+<script>
+/* ===== js/structures/trie.js ===== */
+/*
+DATA STRUCTURE 2: TRIE (prefix tree) - powers the search-box suggestions
+  Every place name (and each word-suffix, e.g. "block" for "H Block") is inserted letter by letter.
+  suggest(prefix) walks down the prefix and returns every place below it -> O(prefix length + results).
+  Needs P from data.js, so it must load after it.
+*/
+"use strict";
+
+function Trie(){this.root={c:{},ids:[]};}
+Trie.prototype.insert=function(word,id){var n=this.root;for(var i=0;i<word.length;i++){var ch=word[i];n=n.c[ch]||(n.c[ch]={c:{},ids:[]});}n.ids.push(id);};
+Trie.prototype.suggest=function(prefix){
+  var n=this.root;for(var i=0;i<prefix.length;i++){n=n.c[prefix[i]];if(!n)return [];}
+  var out=[],seen={};(function walk(x){x.ids.forEach(function(id){if(!seen[id]){seen[id]=1;out.push(id);}});Object.keys(x.c).forEach(function(k){walk(x.c[k])});})(n);
+  return out.sort(function(a,b){return a-b});
+};
+var trie=new Trie();
+P.forEach(function(p,i){var w=p.name.toLowerCase().split(' ');for(var k=0;k<w.length;k++)trie.insert(w.slice(k).join(' '),i);});
+
+</script>
+<script>
+/* ===== js/structures/queue.js ===== */
+/*
+DATA STRUCTURE 3: bounded QUEUE (first in, first out), kept for demonstration.
+  BFS itself uses an array with a moving 'head' index, which is the same FIFO idea with O(1) dequeue.
+*/
+"use strict";
+
+function Queue(max){this.q=[];this.max=max;}
+Queue.prototype.enqueue=function(x){this.q.push(x);if(this.q.length>this.max)this.q.shift();};
+
+</script>
+<script>
+/* ===== js/sorting/mergesort.js ===== */
+/*
+SORTING: MERGE SORT (hand written, stable)
+  Split in half, sort each half recursively, merge the two sorted halves. Time O(n log n), extra space O(n).
+  Used by Kruskal to sort the roads from shortest to longest.
+*/
+"use strict";
+
+function mergeSort(arr,cmp){
+  if(arr.length<2)return arr;var m=arr.length>>1,L=mergeSort(arr.slice(0,m),cmp),R=mergeSort(arr.slice(m),cmp),o=[],i=0,j=0;
+  while(i<L.length&&j<R.length)o.push(cmp(L[i],R[j])<=0?L[i++]:R[j++]);
+  while(i<L.length)o.push(L[i++]);while(j<R.length)o.push(R[j++]);return o;
+}
+
+</script>
+<script>
+/* ===== js/algorithms/helpers.js ===== */
+/*
+ALGORITHM HELPERS shared by all algorithms
+  Algorithms do not draw anything: each returns a list of STEPS (snapshots) that the UI plays back.
+    mkSnap  = records one step        pathOf   = rebuilds the path by following prev/parent backwards
+    pathKeys= path -> edge keys       pathLen  = total metres of a path
+    routeRes= packs the final result  same     = result when start == destination
+    totalAll= sum of all road lengths (to show the saving of a spanning tree)
+*/
+"use strict";
+
+function mkSnap(steps,base){return function(o){steps.push(Object.assign({visited:new Set(),current:-1,front:new Set(),look:[],path:[],tree:[],rej:null,ds:[],msg:''},base(),o));};}
+function pathOf(prev,s,t){var p=[],c=t;while(c!==-1){p.push(c);if(c===s)break;c=prev[c];}p.reverse();return p[0]===s?p:[];}
+function pathKeys(p){var k=[];for(var i=0;i+1<p.length;i++)k.push(key(p[i],p[i+1]));return k;}
+function pathLen(p){var s=0;for(var i=0;i+1<p.length;i++)s+=wmap.get(key(p[i],p[i+1]));return s;}
+function routeRes(p,extra){return Object.assign({kind:'route',ok:p.length>0,path:p,dist:p.length?pathLen(p):0,hops:Math.max(p.length-1,0)},extra||{});}
+function same(s){return {steps:[{visited:new Set([s]),current:s,front:new Set(),look:[],path:[],tree:[],rej:null,ds:[],msg:'Start and destination are the same place.'}],res:routeRes([s])};}
+function totalAll(){var s=0;E.forEach(function(e){s+=e.w});return s;}
+
+</script>
+<script>
+/* ===== js/algorithms/dijkstra.js ===== */
+/*
+ALGORITHM 1: DIJKSTRA'S SHORTEST PATH ("Shortest walk")
+  Idea : always visit the unvisited place with the smallest known distance; once popped, its distance is final.
+  Steps: 1) dist[start]=0, others = infinity; push start into the min-heap.
+         2) pop the closest place u and mark it done.
+         3) RELAXATION: for each neighbour v, if dist[u]+w < dist[v] -> dist[v]=dist[u]+w, prev[v]=u, push v.
+         4) stop when the destination is popped; rebuild the path from prev[].
+  Uses : MinHeap, adjacency list.      Time: O((V+E) log V)
+*/
+"use strict";
+
+function runDijkstra(s,t){
+  if(s===t)return same(s);
+  var n=P.length,dist=[],prev=[],done=new Set(),h=new MinHeap(),steps=[],i;
+  for(i=0;i<n;i++){dist.push(Infinity);prev.push(-1);}
+  dist[s]=0;h.push(0,s);
+  var snap=mkSnap(steps,function(){return {visited:new Set(done),front:new Set(h.items().map(function(x){return x[1]})),ds:[
+    {t:'Next places to visit, closest first (min-heap)',rows:h.items().map(function(x){return P[x[1]].name+': '+x[0]+' m'}),note:'The closest place is always at the front.'},
+    {t:'Best known distance to each place (m)',rows:dist.map(function(d,k){return {t:P[k].name+': '+(d===Infinity?'∞':d),hi:done.has(k)}})}]};});
+  snap({msg:'Start at '+P[s].name+', which is 0 m from itself. Every other place is still unknown (∞).'});
+  var reached=false;
+  while(h.size){
+    var top=h.pop(),d=top[0],u=top[1];if(done.has(u))continue;done.add(u);
+    var look=[],upd=[];
+    adj[u].forEach(function(e){if(done.has(e.to))return;if(d+e.w<dist[e.to]){dist[e.to]=d+e.w;prev[e.to]=u;h.push(dist[e.to],e.to);look.push(key(u,e.to));upd.push(P[e.to].name+' ('+dist[e.to]+' m)');}});
+    snap({current:u,look:look,msg:'Visit '+P[u].name+' ('+d+' m away). It is the closest place not yet visited, so this distance is final. '+(upd.length?'New best distances: '+upd.join(', ')+'.':'Nothing shorter found from here.')});
+    if(u===t){reached=true;break;}
+  }
+  var p=reached?pathOf(prev,s,t):[];
+  snap({visited:new Set(done),current:-1,path:pathKeys(p),front:new Set(),msg:p.length?'Done. The shortest walk is '+pathLen(p)+' m through '+p.length+' places.':'No route: no chain of roads joins these places. Add a road to connect them.'});
+  return {steps:steps,res:routeRes(p,{settled:done.size})};
+}
+
+</script>
+<script>
+/* ===== js/algorithms/bfs.js ===== */
+/*
+ALGORITHM 2: BREADTH-FIRST SEARCH ("Fewest stops")
+  Idea : visit places 1 road away, then 2 roads away, ... using a QUEUE (first in, first out).
+         Gives the route with the FEWEST ROADS (not always the shortest in metres).
+  Steps: 1) enqueue start, mark seen.  2) take the front place u; for each unseen neighbour: mark seen,
+         remember parent, enqueue.  3) stop when the destination is seen; rebuild the path from parents.
+  Uses : queue (array + head index), adjacency list.      Time: O(V+E)
+*/
+"use strict";
+
+function runBFS(s,t){
+  if(s===t)return same(s);
+  var seen=new Set([s]),par=P.map(function(){return -1}),q=[s],head=0,done=new Set(),steps=[];
+  var snap=mkSnap(steps,function(){return {visited:new Set(done),front:new Set(q.slice(head)),ds:[{t:'Waiting line (queue), front on the left',rows:q.slice(head).map(function(x){return P[x].name}),note:'First come, first served, so nearby places are visited first.'}]};});
+  snap({msg:'Start at '+P[s].name+'. Next we visit its neighbours, then their neighbours, and so on.'});
+  while(head<q.length){
+    var u=q[head++];done.add(u);var look=[],add=[];
+    adj[u].forEach(function(e){if(!seen.has(e.to)){seen.add(e.to);par[e.to]=u;q.push(e.to);look.push(key(u,e.to));add.push(P[e.to].name);}});
+    snap({current:u,look:look,msg:'Visit '+P[u].name+'. '+(add.length?'Next in line: '+add.join(', ')+'.':'No new places from here.')});
+    if(seen.has(t))break;
+  }
+  var p=seen.has(t)?pathOf(par,s,t):[];
+  snap({visited:new Set(done),current:-1,path:pathKeys(p),front:new Set(),msg:p.length?'Done. '+(p.length-1)+' roads, '+pathLen(p)+' m. Fewest stops is not always the shortest walk.':'No route: no chain of roads joins these places. Add a road to connect them.'});
+  return {steps:steps,res:routeRes(p,{settled:done.size})};
+}
+
+</script>
+<script>
+/* ===== js/algorithms/dfs.js ===== */
+/*
+ALGORITHM 3: DEPTH-FIRST SEARCH ("Explore campus")
+  Idea : follow one road as far as possible, back up at dead ends, using a STACK (last in, first out).
+         Finds A route, not always a short one.
+  Steps: 1) push start.  2) pop the top place u; if unvisited mark it and record its parent.
+         3) push its unvisited neighbours.  4) stop when the destination is popped; rebuild the path.
+  Uses : stack (array push/pop), adjacency list.      Time: O(V+E)
+*/
+"use strict";
+
+function runDFS(s,t){
+  if(s===t)return same(s);
+  var st=[[s,-1]],done=new Set(),par=P.map(function(){return -1}),steps=[],found=false;
+  var snap=mkSnap(steps,function(){return {visited:new Set(done),front:new Set(st.map(function(x){return x[0]})),ds:[{t:'Stack of places to try (top on the right)',rows:st.map(function(x){return P[x[0]].name}),note:'The last one added is tried first, so it keeps going deeper before backing up.'}]};});
+  snap({msg:'Start at '+P[s].name+'. Follow one road as far as it goes, then back up at dead ends.'});
+  while(st.length){
+    var top=st.pop(),u=top[0];if(done.has(u))continue;done.add(u);par[u]=top[1];
+    var look=[],add=[];
+    for(var i=adj[u].length-1;i>=0;i--){var e=adj[u][i];if(!done.has(e.to)){st.push([e.to,u]);look.push(key(u,e.to));add.push(P[e.to].name);}}
+    snap({current:u,look:look,msg:'Visit '+P[u].name+'. '+(add.length?'Roads to try next: '+add.slice().reverse().join(', ')+'.':'Dead end, so back up to the last fork.')});
+    if(u===t){found=true;break;}
+  }
+  var p=found?pathOf(par,s,t):[];
+  snap({visited:new Set(done),current:-1,path:pathKeys(p),front:new Set(),msg:p.length?'Done. Found a route of '+pathLen(p)+' m. It works, but it may be longer than the shortest walk.':'No route: no chain of roads joins these places. Add a road to connect them.'});
+  return {steps:steps,res:routeRes(p,{settled:done.size})};
+}
+
+</script>
+<script>
+/* ===== js/algorithms/prim.js ===== */
+/*
+ALGORITHM 4: PRIM'S MINIMUM SPANNING TREE ("Cheapest cables: Prim")
+  Goal : connect ALL places with the least total road length and no loops.
+  Idea : grow one tree from the start place; always add the CHEAPEST road that reaches a NEW place.
+  Steps: 1) mark start, push its roads into a min-heap.  2) pop the cheapest road (u,v); skip it if v is already
+         in the tree.  3) otherwise add v and the road, push v's roads.  4) repeat until the heap is empty.
+  Uses : MinHeap.      Time: O(E log V)
+*/
+"use strict";
+
+function runPrim(s){
+  var h=new MinHeap(),done=new Set([s]),tree=[],steps=[],total=0;
+  var snap=mkSnap(steps,function(){return {visited:new Set(done),tree:tree.slice(),front:new Set(h.items().map(function(x){return x[1][1]})),ds:[{t:'Roads to consider, cheapest first (min-heap)',rows:h.items().map(function(x){return P[x[1][0]].name+' – '+P[x[1][1]].name+' · '+x[0]}),note:'Always take the cheapest road that reaches a new place.'}]};});
+  function push(u){adj[u].forEach(function(e){if(!done.has(e.to))h.push(e.w,[u,e.to]);});}
+  push(s);snap({current:s,msg:'Start at '+P[s].name+' and look at every road leaving it.'});
+  while(h.size){
+    var top=h.pop(),w=top[0],u=top[1][0],v=top[1][1];if(done.has(v))continue;
+    done.add(v);tree.push(key(u,v));total+=w;push(v);
+    snap({current:v,look:[key(u,v)],msg:'Cheapest road to a new place: '+P[u].name+' – '+P[v].name+' ('+w+' m). '+P[v].name+' joins the network.'});
+  }
+  snap({current:-1,msg:'Done. '+tree.length+' roads connect '+done.size+' places using '+total+' m of cable.'});
+  return {steps:steps,res:{kind:'mst',total:total,used:tree.length,all:E.length,saved:totalAll()-total,places:done.size}};
+}
+
+</script>
+<script>
+/* ===== js/algorithms/kruskal.js ===== */
+/*
+ALGORITHM 5: KRUSKAL'S MINIMUM SPANNING TREE ("Cheapest cables: Kruskal")
+  Goal : same as Prim (same total length).
+  Idea : sort all roads shortest first; keep a road only if it joins two DIFFERENT groups.
+  Steps: 1) MERGE SORT the roads by length.
+         2) UNION-FIND: each place starts as its own group. find(x) = group leader (with PATH COMPRESSION);
+            merge = attach the smaller group under the larger (UNION BY SIZE).
+         3) for each road (a,b): if find(a) != find(b) keep it and merge; else skip (it would make a loop).
+  Uses : merge sort + union-find.      Time: O(E log E)
+*/
+"use strict";
+
+function runKruskal(){
+  var n=P.length,parent=[],size=[],i;for(i=0;i<n;i++){parent.push(i);size.push(1);}
+  function find(x){while(parent[x]!==x){parent[x]=parent[parent[x]];x=parent[x];}return x;}
+  var sorted=mergeSort(E.map(function(e){return {a:e.a,b:e.b,w:e.w}}),function(x,y){return x.w-y.w||x.a-y.a||x.b-y.b;});
+  var tree=[],steps=[],total=0,idx=0;
+  var snap=mkSnap(steps,function(){return {tree:tree.slice(),ds:[
+    {t:'Roads sorted shortest first (merge sort)',rows:sorted.slice(idx).slice(0,8).map(function(e){return P[e.a].name+' – '+P[e.b].name+' · '+e.w}).concat(sorted.length-idx>8?['… +'+(sorted.length-idx-8)+' more']:[])},
+    {t:'Group leader of each place (union-find)',rows:parent.map(function(p,k){return {t:P[k].name+' \u2192 '+P[p].name,hi:p===k}}),note:'Two places with the same leader are already linked, so another road between them would only make a loop.'}]};});
+  snap({msg:'Line up all '+sorted.length+' roads from shortest to longest. Every place starts in a group of its own.'});
+  for(idx=0;idx<sorted.length;idx++){
+    var e=sorted[idx],ra=find(e.a),rb=find(e.b);
+    if(ra!==rb){
+      if(size[ra]<size[rb]){var t=ra;ra=rb;rb=t;}parent[rb]=ra;size[ra]+=size[rb];tree.push(key(e.a,e.b));total+=e.w;
+      var cur=idx;idx=cur+1;snap({look:[key(e.a,e.b)],msg:'Check '+P[e.a].name+' – '+P[e.b].name+' ('+e.w+' m): the two places are not linked yet, so keep this road and merge their groups.'});idx=cur;
+    }else{
+      var cur2=idx;idx=cur2+1;snap({rej:key(e.a,e.b),msg:'Check '+P[e.a].name+' – '+P[e.b].name+' ('+e.w+' m): already linked through other roads, so skip it (it would make a loop).'});idx=cur2;
+    }
+  }
+  idx=sorted.length;
+  var comps=0;for(i=0;i<n;i++)if(find(i)===i)comps++;
+  snap({msg:'Done. '+tree.length+' roads, '+total+' m of cable'+(comps>1?' ('+comps+' separate groups, because some places are not connected).':'.')});
+  return {steps:steps,res:{kind:'mst',total:total,used:tree.length,all:E.length,saved:totalAll()-total,places:n}};
+}
+
+</script>
+<script>
+/* ===== js/ui/state.js ===== */
+/*
+APP STATE
+  MODES : title, description, data structure and complexity of each algorithm (shown in the UI)
+  mode, from (start), to (destination), run (steps + result), cur (current step) and the GPS flags.
+  compute() runs the selected algorithm and shows its first step.
+*/
+"use strict";
+
+var MODES={
+ dij:{t:'Shortest walk',d:'Find the shortest walk between two places. Pick where you are and where you want to go.',tech:'min-heap (priority queue), array of distances, adjacency list of roads.',cx:'O((V+E) log V)',needT:true,needS:true,hint:'Use GPS or choose a starting node manually, then search or tap a destination node on the map.'},
+ bfs:{t:'Fewest stops',d:'Find the route that passes through the fewest places, even if the walk is a little longer.',tech:'queue (first in, first out).',cx:'O(V+E)',needT:true,needS:true,hint:'Use GPS or choose a starting node manually, then search or tap a destination node on the map.'},
+ dfs:{t:'Explore campus',d:'Follow one road as far as it goes, then turn back at dead ends. It finds a route, but not always a short one.',tech:'stack (last in, first out).',cx:'O(V+E)',needT:true,needS:true,hint:'Use GPS or choose a starting node manually, then search or tap a destination node on the map.'},
+ prim:{t:'Cheapest cables: Prim',d:'Plan the least cable needed to reach every place, growing the network outward from one starting place.',tech:'min-heap of roads.',cx:'O(E log V)',needT:false,needS:true,hint:'Choose where the cable network starts, or tap a place on the map, then press Plan cables.'},
+ kru:{t:'Cheapest cables: Kruskal',d:'Plan the least cable needed to reach every place by adding the shortest roads first and skipping any that would make a loop.',tech:'merge sort and union-find.',cx:'O(E log E)',needT:false,needS:false,hint:'No starting place needed. Press Plan cables, then step through.'}};
+var mode='dij',from=null,to=null,gpsReady=false,manualPick=false,gpsTracking=false,gpsHasFix=false,gpsWatchId=null,run=null,cur=0,timer=null,clickNext='to';
+
+
+function compute(enq){
+  stopPlay();build();
+  var safeFrom=from===null?0:from,safeTo=to===null?safeFrom:to;
+  if(mode==='dij')run=runDijkstra(safeFrom,safeTo);else if(mode==='bfs')run=runBFS(safeFrom,safeTo);else if(mode==='dfs')run=runDFS(safeFrom,safeTo);
+  else if(mode==='prim')run=runPrim(safeFrom);else run=runKruskal();
+  cur=0;
+  render();
+}
+
+</script>
+<script>
+/* ===== js/ui/render.js ===== */
+/*
+RENDERING - draws everything from the current step
+  render() updates text, buttons, map and the data-structure view; renderResult() draws the result tiles;
+  placeLabels() places place names without overlaps; renderMap() draws roads/places and the blue GPS pin;
+  renderRoads() fills the roads table in Settings.
+*/
+"use strict";
+
+function render(){
+  var m=MODES[mode],st=run.steps[cur],last=run.steps.length-1;
+  $('#about').innerHTML='<span>'+m.d+'</span>';$('#tech').textContent='Under the hood: '+m.tech+' Speed: '+m.cx+'.';$('#hint').textContent=m.hint;$('#goBtn').textContent=m.needT?'Find route':'Plan cables';
+$('#nameNote').textContent=P.some(function(p){return !p.named})?'Some places have no name yet, so they show as Place 0, Place 1 and so on. Type names into the NAMES list in the code.':'';
+  $('#fromIn').disabled=!m.needS;$('#toIn').disabled=!m.needT;
+  $('#stepNo').textContent='Step '+(cur+1)+' of '+(last+1);
+  $('#msg').textContent=st.msg;
+  $('#bBack').disabled=cur===0;$('#bReset').disabled=cur===0;$('#bNext').disabled=cur===last;$('#bEnd').disabled=cur===last;$('#bPlay').disabled=cur===last;
+  renderMap(st);
+  $('#dsView').innerHTML=st.ds.length?st.ds.map(function(b){return '<div class="ds"><div class="lbl">'+esc(b.t)+'</div><div class="chips">'+(b.rows.length?b.rows.map(function(r){var o=typeof r==='string'?{t:r}:r;return '<span class="chip'+(o.hi?' hi':'')+'">'+esc(o.t)+'</span>'}).join(''):'<span class="chip empty">empty</span>')+'</div>'+(b.note?'<p class="note">'+esc(b.note)+'</p>':'')+'</div>'}).join(''):'<p class="note">Nothing to show for a single place.</p>';
+  renderResult();
+}
+function renderResult(){
+  var r=run.res,h='';
+  if(r.kind==='route'&&to===null){document.querySelector('#result').textContent='Set your starting point with GPS or manual mode, then search or click a map node for your destination.';return;}
+  if(r.kind==='route'){
+    if(!r.ok)h='<p class="route">No route between '+esc(P[from].name)+' and '+esc(P[to].name)+'. Add a road below to connect them.</p>';
+    else{
+      var lead=r.hops===0?'You are already at '+esc(P[from].name)+'.':esc(P[from].name)+' to '+esc(P[to].name)+': '+r.dist+' m, about '+Math.max(1,Math.round(r.dist/80))+' min on foot.';
+      h='<p class="lead">'+lead+'</p><div class="kvs"><div class="kv"><div class="lbl">Distance</div><div class="v">'+r.dist+' m</div></div><div class="kv"><div class="lbl">Walking time</div><div class="v">~'+Math.max(1,Math.round(r.dist/80))+' min</div></div><div class="kv"><div class="lbl">Roads to walk</div><div class="v">'+r.hops+'</div></div><div class="kv"><div class="lbl">Places checked</div><div class="v">'+(r.settled||1)+' of '+P.length+'</div></div></div><p class="route"><b>Your route</b> &nbsp;'+r.path.map(function(i){return esc(P[i].name)}).join(' \u2192 ')+'</p>';
+    }
+  }else{
+    h='<p class="lead">Connecting '+r.places+' places takes '+r.total+' m of cable, '+r.saved+' m less than building every road.</p><div class="kvs"><div class="kv"><div class="lbl">Cable needed</div><div class="v">'+r.total+' m</div></div><div class="kv"><div class="lbl">Roads used</div><div class="v">'+r.used+' of '+r.all+'</div></div><div class="kv"><div class="lbl">Saved vs building all roads</div><div class="v">'+r.saved+' m</div></div><div class="kv"><div class="lbl">Places connected</div><div class="v">'+r.places+'</div></div></div><p class="note">A network that reaches every place without loops always needs one road fewer than the number of places. Prim and Kruskal end with the same total length.</p>';
+  }
+  $('#result').innerHTML=h;
+}
+/* Put each typed place name where it does not cover a place, a distance number, a road or another name. Unnamed places get no label. */
+function placeLabels(){
+  var boxes=[],dots=[],out=[];
+  P.forEach(function(p){boxes.push([p.x-19,p.y-19,p.x+19,p.y+19,15]);});   /* last number = how bad it is to cover this */
+  E.forEach(function(e){
+    var A=P[e.a],Bn=P[e.b],mx=(A.x+Bn.x)/2,my=(A.y+Bn.y)/2,n=Math.max(6,Math.round(Math.hypot(Bn.x-A.x,Bn.y-A.y)/6));
+    boxes.push([mx-16,my-11,mx+16,my+11,20]);
+    for(var i=1;i<n;i++)dots.push([A.x+(Bn.x-A.x)*i/n,A.y+(Bn.y-A.y)*i/n]);
+  });
+  function hit(a,b){return a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];}
+  P.forEach(function(p,k){
+    if(!p.named){out.push(null);return;}
+    var w=p.name.length*8.6+6,x=p.x,y=p.y;
+    var C=[['middle',x,y+41,[x-w/2,y+26,x+w/2,y+45]],['middle',x,y-27,[x-w/2,y-41,x+w/2,y-23]],
+      ['start',x+26,y+5,[x+23,y-9,x+26+w,y+10]],['end',x-26,y+5,[x-26-w,y-9,x-23,y+10]],
+      ['start',x+12,y+39,[x+10,y+24,x+12+w,y+43]],['end',x-12,y+39,[x-12-w,y+24,x-10,y+43]],
+      ['start',x+12,y-25,[x+10,y-40,x+12+w,y-21]],['end',x-12,y-25,[x-12-w,y-40,x-10,y-21]],
+      ['middle',x,y+62,[x-w/2,y+47,x+w/2,y+66]],['middle',x,y-48,[x-w/2,y-62,x+w/2,y-44]],
+      ['start',x+46,y+5,[x+43,y-9,x+46+w,y+10]],['end',x-46,y+5,[x-46-w,y-9,x-43,y+10]]];   /* the last four are used only when every closer spot is taken */
+    var best=null,bs=1e9;
+    C.forEach(function(c,ci){
+      var b=c[3],s=ci>=8?10:(ci>=4?1:0);   /* spots further from the place cost a little more */
+      if(b[0]<2||b[2]>918||b[1]<2||b[3]>678)s+=50;
+      boxes.forEach(function(o,j){if(j!==k&&hit(b,o))s+=o[4];});
+      dots.forEach(function(d){if(d[0]>b[0]-2&&d[0]<b[2]+2&&d[1]>b[1]-2&&d[1]<b[3]+2)s+=2;});
+      if(s<bs){bs=s;best=c;}
+    });
+    boxes.push(best[3].concat([30]));
+    out.push({a:best[0],x:best[1],y:best[2]});
+  });
+  return out;
+}
+function renderMap(st){
+  var svg='',needT=MODES[mode].needT,pathNodes=new Set();
+  var pk=new Set(st.path),tk=new Set(st.tree),lk=new Set(st.look);
+  st.path.forEach(function(k){k.split('-').forEach(function(x){pathNodes.add(+x)})});
+  E.forEach(function(e){
+    var k=key(e.a,e.b),c='e';if(pk.has(k))c+=' path';else if(tk.has(k))c+=' tree';else if(st.rej===k)c+=' rej';else if(lk.has(k))c+=' look';
+    var A=P[e.a],Bn=P[e.b];
+    svg+='<line class="'+c+'" x1="'+A.x+'" y1="'+A.y+'" x2="'+Bn.x+'" y2="'+Bn.y+'"/>';
+  });
+  E.forEach(function(e){var A=P[e.a],Bn=P[e.b];svg+='<text class="w" x="'+((A.x+Bn.x)/2)+'" y="'+((A.y+Bn.y)/2+5)+'">'+e.w+'</text>';});
+  var LB=placeLabels();
+  P.forEach(function(p,i){
+    var c='n';if(st.visited.has(i))c+=' visited';if(st.front.has(i))c+=' front';if(pathNodes.has(i))c+=' path';if(st.current===i)c+=' current';
+    if(from!==null&&i===from&&MODES[mode].needS)c+=' start';if(needT&&to!==null&&i===to)c+=' end';
+    svg+='<g class="'+c+'" data-id="'+i+'" tabindex="0" role="button" aria-label="'+esc(p.name)+'"><circle cx="'+p.x+'" cy="'+p.y+'" r="17"/><text class="id" x="'+p.x+'" y="'+(p.y+5)+'">'+i+'</text>'+(LB[i]?'<text class="nm" style="text-anchor:'+LB[i].a+'" x="'+LB[i].x+'" y="'+LB[i].y+'">'+esc(p.name)+'</text>':'')+'</g>';
+  });
+  if(gpsPoint){svg+='<g class="gps-pin" aria-label="Your approximate GPS location"><circle cx="'+gpsPoint.x+'" cy="'+gpsPoint.y+'" r="'+gpsPoint.radius+'"/><circle class="gps-core" cx="'+gpsPoint.x+'" cy="'+gpsPoint.y+'" r="6"/><text class="nm" x="'+(gpsPoint.x+24)+'" y="'+(gpsPoint.y-10)+'">You</text></g>';}
+  $('#map').innerHTML=svg;
+}
+function renderRoads(){
+  var h='<tr><th>From</th><th>To</th><th>Metres</th><th></th></tr>';
+  E.forEach(function(e,i){h+='<tr><td>'+esc(P[e.a].name)+'</td><td>'+esc(P[e.b].name)+'</td><td class="num">'+e.w+'</td><td><button class="btn" type="button" data-del="'+i+'" aria-label="Remove road '+esc(P[e.a].name)+' to '+esc(P[e.b].name)+'">Remove</button></td></tr>';});
+  $('#roads').innerHTML=h;
+}
+function stopPlay(){if(timer){clearInterval(timer);timer=null;}$('#bPlay').textContent='Play';}
+
+</script>
+<script>
+/* ===== js/ui/search.js ===== */
+/*
+SEARCH BOXES ("Starting from" and "Destination") with TRIE auto-suggestions.
+*/
+"use strict";
+
+/* ---------- Place inputs with trie suggestions ---------- */
+function bindPlace(inp,list,get,set){
+  var sel=-1,items=[];
+  function hide(){list.hidden=true;inp.setAttribute('aria-expanded','false');sel=-1;}
+  function show(){
+    var q=inp.value.trim().toLowerCase();
+    items=q?trie.suggest(q):P.map(function(_,i){return i});
+    if(!items.length){list.innerHTML='<li>No place matches that</li>';list.hidden=false;return;}
+    list.innerHTML=items.map(function(id,i){var nm=P[id].name;return '<li data-id="'+id+'" class="'+(i===sel?'on':'')+'" role="option">'+esc(nm)+'</li>'}).join('');
+    list.hidden=false;inp.setAttribute('aria-expanded','true');
+  }
+  function pick(id){set(id);inp.value=P[id].name;hide();compute(false);}
+  inp.addEventListener('input',function(){sel=-1;show();var id=nameMap.get(inp.value.trim().toLowerCase());if(id!==undefined){set(id);compute(false);}});
+  inp.addEventListener('focus',show);
+inp.addEventListener('blur',function(){setTimeout(function(){hide();var current=get();inp.value=current===null?'':P[current].name;},120);});
+  inp.addEventListener('keydown',function(e){
+    if(e.key==='ArrowDown'){sel=Math.min(sel+1,items.length-1);show();e.preventDefault();}
+    else if(e.key==='ArrowUp'){sel=Math.max(sel-1,0);show();e.preventDefault();}
+    else if(e.key==='Enter'){var id=items[sel>=0?sel:0];if(id!==undefined)pick(id);}
+    else if(e.key==='Escape')hide();
+  });
+  list.addEventListener('mousedown',function(e){var li=e.target.closest('li[data-id]');if(li){e.preventDefault();pick(+li.dataset.id);}});
+}
+function syncInputs(){$('#fromIn').value=from===null?'':P[from].name;$('#toIn').value=to===null?'':P[to].name;}
+
+</script>
+<script>
+/* ===== js/gps.js ===== */
+/*
+LIVE GPS
+  gpsBtn      : starts navigator.geolocation.watchPosition (live tracking), tap again to stop.
+  applyGpsFix : converts latitude/longitude to map x,y around CAMPUS_CENTER, draws the blue "You" pin,
+                finds the NEAREST place (linear scan) and uses it as the start.
+  manualBtn   : stop GPS and let the user pick the start by search or by tapping a place.
+  The GPS details panel shows nearest node, distance and reported accuracy.
+  Note: browsers allow GPS only on HTTPS or localhost.
+*/
+"use strict";
+
+$('#manualBtn').addEventListener('click',function(){
+  stopGpsTracking();gpsHasFix=false;stopPlay();manualPick=true;from=null;to=null;gpsReady=false;gpsPoint=null;
+$('#manualBtn').setAttribute('aria-pressed','true');$('#gpsBtn').setAttribute('aria-pressed','false');
+  $('#gpsStatus').textContent='';
+  $('#gpsNearest').textContent='—';$('#gpsDistance').textContent='—';$('#gpsError').textContent='Not applicable';
+  syncInputs();compute(false);
+});
+function stopGpsTracking(){
+  gpsTracking=false;if(gpsWatchId!==null){navigator.geolocation.clearWatch(gpsWatchId);gpsWatchId=null;}
+  var b=$('#gpsBtn');b.textContent='◎ Use GPS location';b.setAttribute('aria-pressed','false');
+}
+function applyGpsFix(pos){
+  var lat=pos.coords.latitude,lon=pos.coords.longitude,accuracy=pos.coords.accuracy||0;
+  var x=CAMPUS_CENTER.x+(lon-CAMPUS_CENTER.lon)*98000*2.05;
+  var y=CAMPUS_CENTER.y-(lat-CAMPUS_CENTER.lat)*111000*2.05;
+  gpsPoint={x:x,y:y,radius:Math.max(7,Math.min(26,accuracy*1.25))};
+  var nearest=0,best=Infinity;
+  P.forEach(function(p,i){var d=Math.pow(p.x-x,2)+Math.pow(p.y-y,2);if(d<best){best=d;nearest=i;}});
+  var sourceNeedsSet=!gpsReady||to===null;
+  if(sourceNeedsSet){from=nearest;gpsReady=true;}
+  gpsHasFix=true;manualPick=false;clickNext='to';
+  if(sourceNeedsSet){syncInputs();compute(false);}else{renderMap(run.steps[cur]);}
+  var distanceMetres=Math.round(Math.sqrt(best)/2.05);
+  $('#gpsNearest').textContent=P[nearest].name;
+  $('#gpsDistance').textContent=distanceMetres+' m (straight-line estimate)';
+  $('#gpsError').textContent=accuracy?('±'+Math.round(accuracy)+' m'):'Not reported';
+  var inside=x>=0&&x<=920&&y>=0&&y<=680;
+  var accuracyText=accuracy?(' Device GPS accuracy: about '+Math.round(accuracy)+' m.'):' ';
+  $('#gpsStatus').textContent='';
+}
+function startGpsWatch(){
+  if(!gpsTracking)return;
+  gpsWatchId=navigator.geolocation.watchPosition(function(pos){
+    if(gpsTracking)applyGpsFix(pos);
+  },function(err){
+    if(!gpsTracking)return;
+    var messages={1:'Location permission was denied. Allow location access for this site to use live GPS.',2:'Your location is temporarily unavailable. Live tracking will continue.',3:'GPS update timed out. Live tracking will continue.'};
+    $('#gpsStatus').textContent=messages[err.code]||'Could not update your location. Live tracking will continue.';
+    if(err.code===1){stopGpsTracking();gpsHasFix=false;}
+  },{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+}
+$('#gpsBtn').addEventListener('click',function(){
+  var status=$('#gpsStatus'),btn=this;
+  if(gpsTracking){stopGpsTracking();status.textContent='';return;}
+  manualPick=false;
+  if(!navigator.geolocation){status.textContent='GPS is not available in this browser.';return;}
+  if(!gpsHasFix){from=null;to=null;gpsReady=false;gpsPoint=null;syncInputs();compute(false);}
+  btn.textContent='Stop GPS tracking';btn.setAttribute('aria-pressed','true');$('#manualBtn').setAttribute('aria-pressed','false');
+  gpsTracking=true;status.textContent='Getting your location…';startGpsWatch();
+});
+
+</script>
+<script>
+/* ===== js/ui/events.js ===== */
+/*
+EVENTS - buttons, map clicks, player controls and the road editor
+*/
+"use strict";
+
+/* ---------- Wiring ---------- */
+$('#modes').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;mode=b.dataset.m;[].forEach.call(document.querySelectorAll('#modes button'),function(x){x.setAttribute('aria-selected',String(x===b))});compute(false);});
+$('#settingsBtn').addEventListener('click',function(){var on=document.querySelector('.app').classList.toggle('settings-view');this.setAttribute('aria-pressed',String(on));this.textContent=on?'Back to planner':'Settings';document.querySelector('header.top h1').textContent=on?'Campus settings':'Campus Route Planner';});
+$('#goBtn').addEventListener('click',function(){if(MODES[mode].needT&&(from===null||to===null)){toast(from===null?'Choose a starting point with GPS or manual mode.':'Choose a destination by searching or clicking a map node.');return;}compute(true);if(!(run.res.kind==='route'&&run.res.ok))toast(run.res.kind==='route'?'No route found. Try adding a road.':'Cable plan ready.');});
+$('#bNext').addEventListener('click',function(){stopPlay();if(cur<run.steps.length-1){cur++;render();}});
+$('#bBack').addEventListener('click',function(){stopPlay();if(cur>0){cur--;render();}});
+$('#bReset').addEventListener('click',function(){stopPlay();cur=0;render();});
+$('#bEnd').addEventListener('click',function(){stopPlay();cur=run.steps.length-1;render();});
+$('#bPlay').addEventListener('click',function(){
+  if(timer){stopPlay();return;}
+  if(cur>=run.steps.length-1)return;render();
+  $('#bPlay').textContent='Pause';
+  timer=setInterval(function(){if(cur<run.steps.length-1){cur++;render();}else stopPlay();},800);
+});
+$('#map').addEventListener('click',function(e){
+  var g=e.target.closest('.n');if(!g)return;var id=+g.dataset.id;
+  if(MODES[mode].needT){
+    if(manualPick){
+      stopGpsTracking();gpsHasFix=false;from=id;gpsReady=true;manualPick=false;gpsPoint=null;
+      $('#gpsNearest').textContent=P[id].name;$('#gpsDistance').textContent='0 m (manually selected)';$('#gpsError').textContent='Not applicable';
+  $('#gpsStatus').textContent='';
+    }else if(!gpsReady){toast('Choose GPS or manual mode to set your starting point.');return;}
+    else{to=id;clickNext='to';}
+  }else if(MODES[mode].needS){from=id;}
+  syncInputs();compute(false);
+});
+$('#map').addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){var g=e.target.closest('.n');if(g){e.preventDefault();g.dispatchEvent(new MouseEvent('click',{bubbles:true}));}}});
+$('#roads').addEventListener('click',function(e){
+  var b=e.target.closest('[data-del]');if(!b)return;var r=E.splice(+b.dataset.del,1)[0];renderRoads();compute(false);toast('Removed road '+P[r.a].name+' – '+P[r.b].name);
+});
+$('#rAdd').addEventListener('click',function(){
+  var a=+$('#ra').value,b=+$('#rb').value,w=Math.round(+$('#rw').value),er=$('#rErr');er.textContent='';
+  if(a===b){er.textContent='Pick two different places.';return;}
+  if(!(w>=1&&w<=5000)){er.textContent='Enter a length between 1 and 5000 metres.';return;}
+  var ex=E.filter(function(e){return key(e.a,e.b)===key(a,b)})[0];
+  if(ex){ex.w=w;toast('Updated road length to '+w+' m');}else{E.push({a:Math.min(a,b),b:Math.max(a,b),w:w});toast('Added road '+P[a].name+' – '+P[b].name);}
+  renderRoads();compute(false);
+});
+$('#rReset').addEventListener('click',function(){resetRoads();$('#rErr').textContent='';renderRoads();compute(false);toast('Roads restored');});
+
+</script>
+<script>
+/* ===== js/main.js ===== */
+/*
+MAIN - fills the road selects, connects the search boxes and starts the app. Loaded last.
+*/
+"use strict";
+
+var opts=P.map(function(p,i){return '<option value="'+i+'">'+esc(p.name)+'</option>'}).join('');
+$('#ra').innerHTML=opts;$('#rb').innerHTML=opts;$('#ra').value='1';$('#rb').value='4';
+bindPlace($('#fromIn'),$('#fromSug'),function(){return from},function(id){stopGpsTracking();gpsHasFix=false;from=id;gpsReady=true;manualPick=false;gpsPoint=null;$('#gpsNearest').textContent=P[id].name;$('#gpsDistance').textContent='0 m (manually selected)';$('#gpsError').textContent='Not applicable';$('#gpsStatus').textContent='';$('#manualBtn').setAttribute('aria-pressed','true');$('#gpsBtn').setAttribute('aria-pressed','false');});
+bindPlace($('#toIn'),$('#toSug'),function(){return to},function(id){to=id});
+resetRoads();build();syncInputs();renderRoads();compute(false);
+
+</script>
+
+</body>
+</html>

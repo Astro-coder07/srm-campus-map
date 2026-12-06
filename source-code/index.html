@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Campus Route Planner</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app">
+<aside class="side">
+  <div class="brand">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"></path><circle cx="12" cy="11" r="2.2"></circle></svg>
+    <div><b>CAMPUS</b> <span>HUB</span></div>
+  </div>
+  <div class="modes-title">Algorithms</div>
+  <nav class="modes" id="modes" role="tablist" aria-label="Choose a task">
+    <button role="tab" data-m="dij" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2"></circle><circle cx="18" cy="6" r="2"></circle><path d="M8 18h5a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h5"></path></svg>Shortest walk</button>
+    <button role="tab" data-m="bfs" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="4.5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19.5" cy="12" r="2"></circle><path d="M6.5 12h3.5M14 12h3.5"></path></svg>Fewest stops</button>
+    <button role="tab" data-m="dfs" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.5" r="1.8"></circle><circle cx="6" cy="18" r="1.8"></circle><circle cx="18" cy="18" r="1.8"></circle><path d="M12 6.5v4M12 10.5L6.8 16.4M12 10.5l5.2 5.9"></path></svg>Explore campus</button>
+    <button role="tab" data-m="prim" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6z"></path></svg>Cheapest cables: Prim</button>
+    <button role="tab" data-m="kru" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="6" r="2"></circle><circle cx="19" cy="8" r="2"></circle><circle cx="12" cy="19" r="2"></circle><path d="M7 6.3l10 1.4M6.2 7.8l4.8 9.4M18 9.8l-5 7.4"></path></svg>Cheapest cables: Kruskal</button>
+  </nav>
+  <div class="sidefoot">
+    <button class="btn" id="settingsBtn" type="button" aria-pressed="false">Settings</button>
+  </div>
+</aside>
+
+<main class="main">
+<header class="top">
+  <h1>Campus Route Planner</h1>
+  <p>Find your way around SRM IST, Delhi-NCR.</p>
+</header>
+
+<div class="about" id="about"></div>
+<div id="result"></div>
+
+<div class="layout">
+  <div class="card">
+    <div class="row">
+      <div class="field"><label class="lbl" for="fromIn">Starting from (search, map or GPS)</label><input id="fromIn" placeholder="Search or set with GPS" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="fromSug"><ul class="sug" id="fromSug" hidden=""></ul></div>
+      <div class="field"><label class="lbl" for="toIn">Destination (search or map)</label><input id="toIn" placeholder="Search or click a map node" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="toSug"><ul class="sug" id="toSug" hidden=""></ul></div>
+      <button class="btn pri" id="goBtn" type="button">Find route</button>
+    </div>
+    <div class="gps-row"><button class="btn" id="gpsBtn" type="button" aria-pressed="false" aria-describedby="gpsStatus">◎ Use GPS location</button><button class="btn" id="manualBtn" type="button" aria-pressed="false">Choose starting point manually</button><span class="note gps-status" id="gpsStatus" role="status" aria-live="polite">Choose GPS or manual mode to set your starting point.</span></div>
+    <section class="gps-details" aria-labelledby="gpsDetailsTitle">
+      <div class="gps-details-title" id="gpsDetailsTitle">GPS details</div>
+      <div class="gps-stats"><div><span class="lbl">Nearest node</span><strong id="gpsNearest">—</strong></div><div><span class="lbl">Distance from nearest node</span><strong id="gpsDistance">—</strong></div><div><span class="lbl">GPS error (reported accuracy)</span><strong id="gpsError">—</strong></div></div>
+    </section>
+    <p class="note" id="hint">Use GPS or choose a starting node manually, then search or tap a destination node on the map.</p>
+    <div class="player">
+      <span class="lbl">Watch it step by step</span>
+      <button class="btn" id="bReset" type="button">Start over</button>
+      <button class="btn" id="bBack" type="button">Back</button>
+      <button class="btn" id="bNext" type="button">Next step</button>
+      <button class="btn" id="bPlay" type="button">Play</button>
+      <button class="btn" id="bEnd" type="button">Skip to end</button>
+      <span class="stepno" id="stepNo"></span>
+    </div>
+    <div class="msg" id="msg" aria-live="polite"></div>
+    <div class="mapwrap"><svg class="map" id="map" viewBox="0 0 920 680" role="img" aria-label="Campus map graph"></svg></div>
+    <div class="legend">
+      <span><i class="dot c"></i>looking at now</span><span><i class="dot f"></i>coming up next</span><span><i class="dot v"></i>already checked</span>
+      <span><i class="sw w2"></i>road being checked</span><span><i class="sw a"></i>chosen road</span><span><i class="sw r"></i>skipped (would make a loop)</span>
+    </div>
+    <p class="note" id="nameNote"></p>
+  </div>
+
+  <div class="stack">
+    <div class="card"><div class="lbl">Behind the scenes</div><p class="note" id="tech"></p><div id="dsView" style="margin-top:10px"></div></div>
+    <div class="card">
+      <div class="lbl">Campus roads</div>
+      <p class="note">Add, change or remove a road and the answers update straight away.</p>
+      <div class="tablewrap"><table id="roads"></table></div>
+      <div class="row" style="margin-top:12px">
+        <div class="field" style="flex-basis:120px"><label class="lbl" for="ra">Road from</label><select id="ra"></select></div>
+        <div class="field" style="flex-basis:120px"><label class="lbl" for="rb">to</label><select id="rb"></select></div>
+        <div class="field" style="flex-basis:80px"><label class="lbl" for="rw">Metres</label><input id="rw" type="number" min="1" max="5000" value="120"></div>
+        <button class="btn" id="rAdd" type="button">Add road</button>
+        <button class="btn" id="rReset" type="button">Restore roads</button>
+      </div>
+      <div class="err" id="rErr" role="alert"></div>
+    </div>
+
+  </div>
+</div>
+</main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<!-- Scripts load in this order. See CODE_GUIDE.md for what each file holds. -->
+<script src="js/utils.js"></script>
+<script src="js/data.js"></script>
+<script src="js/structures/minheap.js"></script>
+<script src="js/structures/trie.js"></script>
+<script src="js/structures/queue.js"></script>
+<script src="js/sorting/mergesort.js"></script>
+<script src="js/algorithms/helpers.js"></script>
+<script src="js/algorithms/dijkstra.js"></script>
+<script src="js/algorithms/bfs.js"></script>
+<script src="js/algorithms/dfs.js"></script>
+<script src="js/algorithms/prim.js"></script>
+<script src="js/algorithms/kruskal.js"></script>
+<script src="js/ui/state.js"></script>
+<script src="js/ui/render.js"></script>
+<script src="js/ui/search.js"></script>
+<script src="js/gps.js"></script>
+<script src="js/ui/events.js"></script>
+<script src="js/main.js"></script>
+
+</body>
+</html>
